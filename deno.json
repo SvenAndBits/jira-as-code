@@ -1,0 +1,17 @@
+{
+  "name": "jac",
+  "version": "0.1.0",
+  "imports": {
+    "@cliffy/command": "jsr:@cliffy/command@^1.0.0-rc.8",
+    "@std/front-matter": "jsr:@std/front-matter@^0.216.0",
+    "@std/yaml": "jsr:@std/yaml@^0.216.0",
+    "md-to-adf": "npm:md-to-adf@^3.1.0",
+    "adf-to-md": "npm:adf-to-md@^3.2.0"
+  },
+  "tasks": {
+    "jac": "deno run -A main.ts",
+    "test": "deno test --allow-all tests/",
+    "check": "deno check main.ts",
+    "lint": "deno lint"
+  }
+}
