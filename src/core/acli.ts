@@ -1,0 +1,229 @@
+import type { AcliResult, AcliRunner, IssueData, LinkInfo } from '../types.ts';
+import {
+    AcliLinkResponseSchema,
+    AcliIssueResponseSchema,
+    transformAcliLinks,
+} from './schemas.ts';
+
+export class MockAcliRunner implements AcliRunner {
+    private response: AcliResult;
+
+    constructor(response: AcliResult) {
+        this.response = response;
+    }
+
+    runAcli(_args: string[]): Promise<AcliResult> {
+        return Promise.resolve(this.response);
+    }
+}
+
+export class RealAcliRunner implements AcliRunner {
+    async runAcli(args: string[]): Promise<AcliResult> {
+        const command = new Deno.Command('acli', {
+            args,
+            stdout: 'piped',
+            stderr: 'piped',
+        });
+
+        const { code, stdout, stderr } = await command.output();
+
+        return {
+            code,
+            stdout: new TextDecoder().decode(stdout),
+            stderr: new TextDecoder().decode(stderr),
+        };
+    }
+}
+
+const defaultRunner: AcliRunner = new RealAcliRunner();
+
+export async function checkAcliAvailable(
+    runner: AcliRunner = defaultRunner,
+): Promise<boolean> {
+    try {
+        const result = await runner.runAcli(['--version']);
+        return result.code === 0;
+    } catch (_error) {
+        return false;
+    }
+}
+
+export async function checkAuthStatus(
+    runner: AcliRunner = defaultRunner,
+): Promise<{ authenticated: boolean; message?: string }> {
+    try {
+        const result = await runner.runAcli(['auth', 'status']);
+
+        // Check if authenticated based on success markers
+        if (result.stdout.includes('✓ Authenticated')) {
+            return { authenticated: true };
+        }
+
+        // Check for error markers
+        if (
+            result.stderr.includes('✗ Error') ||
+            result.stderr.includes('unauthorized')
+        ) {
+            return { authenticated: false, message: result.stderr };
+        }
+
+        // Fallback: check exit code
+        if (result.code === 0) {
+            return { authenticated: true };
+        } else {
+            return { authenticated: false, message: result.stderr };
+        }
+    } catch (_error) {
+        return { authenticated: false, message: 'Failed to check auth status' };
+    }
+}
+
+export async function createIssue(
+    project: string,
+    type: string,
+    summary: string,
+    description: Record<string, unknown>,
+    runner: AcliRunner = defaultRunner,
+): Promise<string> {
+    const payload = { projectKey: project, type, summary, description };
+    const tempFile = await Deno.makeTempFile({ suffix: '.json' });
+
+    try {
+        await Deno.writeTextFile(tempFile, JSON.stringify(payload));
+
+        const args = ['jira', 'workitem', 'create', '--from-json', tempFile];
+
+        const result = await runner.runAcli(args);
+
+        if (result.code !== 0) {
+            throw new Error(result.stderr);
+        }
+
+        const match = result.stdout.match(/([A-Z]+-\d+)/);
+        if (!match) {
+            throw new Error('Failed to extract issue key from output');
+        }
+
+        return match[1];
+    } finally {
+        try {
+            await Deno.remove(tempFile);
+        } catch {
+            // Ignore cleanup errors
+        }
+    }
+}
+
+export async function editIssue(
+    key: string,
+    summary?: string,
+    description?: Record<string, unknown>,
+    runner: AcliRunner = defaultRunner,
+): Promise<void> {
+    const payload: Record<string, unknown> = { issues: [key] };
+
+    if (summary) {
+        payload.summary = summary;
+    }
+
+    if (description) {
+        payload.description = description;
+    }
+
+    const tempFile = await Deno.makeTempFile({ suffix: '.json' });
+
+    try {
+        await Deno.writeTextFile(tempFile, JSON.stringify(payload));
+
+        const args = [
+            'jira',
+            'workitem',
+            'edit',
+            '--from-json',
+            tempFile,
+            '--yes',
+        ];
+
+        const result = await runner.runAcli(args);
+
+        if (result.code !== 0) {
+            throw new Error(result.stderr);
+        }
+    } finally {
+        try {
+            await Deno.remove(tempFile);
+        } catch {
+            // Ignore cleanup errors
+        }
+    }
+}
+
+export async function getIssue(
+    key: string,
+    runner: AcliRunner = defaultRunner,
+): Promise<IssueData> {
+    const args = ['jira', 'workitem', 'view', key, '--json'];
+
+    const result = await runner.runAcli(args);
+
+    if (result.code !== 0) {
+        throw new Error(result.stderr);
+    }
+
+    return AcliIssueResponseSchema.parse(JSON.parse(result.stdout));
+}
+
+export async function createLink(
+    outKey: string,
+    inKey: string,
+    type: string,
+    runner: AcliRunner = defaultRunner,
+): Promise<void> {
+    const args = [
+        'jira',
+        'workitem',
+        'link',
+        'create',
+        '--out',
+        outKey,
+        '--in',
+        inKey,
+        '--type',
+        type,
+    ];
+
+    const result = await runner.runAcli(args);
+
+    if (result.code !== 0) {
+        throw new Error(result.stderr);
+    }
+}
+
+export async function listLinks(
+    key: string,
+    runner: AcliRunner = defaultRunner,
+): Promise<LinkInfo[]> {
+    const args = ['jira', 'workitem', 'link', 'list', '--key', key, '--json'];
+
+    const result = await runner.runAcli(args);
+
+    if (result.code !== 0) {
+        throw new Error(result.stderr);
+    }
+
+    const parsed = AcliLinkResponseSchema.parse(JSON.parse(result.stdout));
+    return transformAcliLinks(parsed, key);
+}
+
+export async function deleteLink(
+    linkId: string,
+    runner: AcliRunner = defaultRunner,
+): Promise<void> {
+    const args = ['jira', 'workitem', 'link', 'delete', '--id', linkId];
+
+    const result = await runner.runAcli(args);
+
+    if (result.code !== 0) {
+        throw new Error(result.stderr);
+    }
+}

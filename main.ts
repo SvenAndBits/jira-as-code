@@ -1,11 +1,8 @@
 #!/usr/bin/env -S deno run -A
 
-import { Command } from "@cliffy/command";
+import { createMainCommand } from "./src/cli/mod.ts";
 
-const command = new Command()
-  .name("jac")
-  .version("0.1.0")
-  .description("Jira-as-Code CLI tool");
+const command = createMainCommand();
 
 if (import.meta.main) {
   await command.parse(Deno.args);

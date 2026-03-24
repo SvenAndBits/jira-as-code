@@ -2,5 +2,7 @@
  * Command definitions for jac CLI
  */
 
-// Placeholder for command exports
-export const commands = {};
+export { syncCommand } from "./sync.ts";
+export { diffCommand } from "./diff.ts";
+export { installCommand } from "./install.ts";
+export { uninstallCommand } from "./uninstall.ts";
