@@ -19,6 +19,7 @@ import {
     diffLinks,
 } from '../../core/links.ts';
 import { executeDiffCommand } from './diff.ts';
+import { resolveAllRefs } from '../../core/refs.ts';
 import { runTask, VerboseStreamingAcliRunner } from '../helpers.ts';
 import type { AcliRunner, FrontMatter } from '../../types.ts';
 
@@ -157,8 +158,82 @@ export async function syncAction(
 
     // Phase 1: Parse local file
     const content = await Deno.readTextFile(resolvedFile);
-    const { frontMatter, body } = parseMarkdown(content);
+    const { frontMatter, body: rawBody } = parseMarkdown(content);
     const key = frontMatter.key;
+
+    // Phase 1.5: Resolve temporary references (push only)
+    let body = rawBody;
+    const direction = options.pull ? 'pull' : 'push';
+
+    if (
+        direction === 'push' &&
+        config.prefixes &&
+        Object.keys(config.prefixes).length > 0
+    ) {
+        const configDir = configPath.substring(
+            0,
+            configPath.lastIndexOf('/'),
+        );
+        const markdownDir = config.markdownDir
+            ? `${configDir}/${config.markdownDir}`
+            : fileDir;
+
+        const { resolvedBody, results } = await resolveAllRefs(
+            rawBody,
+            config.prefixes,
+            markdownDir,
+        );
+
+        const ambiguous = results.filter((r) => r.status === 'ambiguous');
+        if (ambiguous.length > 0) {
+            for (const r of ambiguous) {
+                if (r.status === 'ambiguous') {
+                    console.error(
+                        `Error: '${r.ref.fullMatch}' is ambiguous — matches: ${r.matchingFiles.join(', ')}`,
+                    );
+                }
+            }
+            throw new Error('Ambiguous temporary references. Aborting.');
+        }
+
+        const warnings = results.filter(
+            (r) => r.status === 'no_key' || r.status === 'not_found',
+        );
+
+        if (warnings.length > 0) {
+            for (const w of warnings) {
+                if (w.status === 'not_found') {
+                    console.warn(
+                        `Warning: '${w.ref.fullMatch}' — no file matching '${w.ref.expansion}-${w.ref.number}-*' found`,
+                    );
+                } else if (w.status === 'no_key') {
+                    console.warn(
+                        `Warning: '${w.ref.fullMatch}' — file '${w.filePath}' has no Jira key yet`,
+                    );
+                }
+            }
+
+            const proceed =
+                options.yes ||
+                (await confirmPrompt(
+                    'Some references could not be resolved. Push anyway?',
+                ));
+            if (!proceed) {
+                console.log('Aborted.');
+                return;
+            }
+        }
+
+        const resolved = results.filter((r) => r.status === 'resolved');
+        if (resolved.length > 0) {
+            body = resolvedBody;
+            const updatedContent = serializeMarkdown(frontMatter, body);
+            await Deno.writeTextFile(resolvedFile, updatedContent);
+            console.log(
+                `Resolved ${resolved.length} temporary reference(s).`,
+            );
+        }
+    }
 
     // Phase 2: Create if no key exists
     if (!key || typeof key !== 'string') {
@@ -201,7 +276,6 @@ export async function syncAction(
     }
 
     // Phase 3: Compute and display diff
-    const direction = options.pull ? 'pull' : 'push';
     const truth: 'local' | 'remote' = direction === 'push' ? 'remote' : 'local';
 
     if (!options.yes) {

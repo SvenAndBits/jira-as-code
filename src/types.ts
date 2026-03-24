@@ -27,6 +27,7 @@ export const FileConfigSchema = z
             (value) => (value === null ? undefined : value),
             z.string().min(1).optional(),
         ),
+        prefixes: z.record(z.string(), z.string()).optional(),
     })
     .strip();
 
