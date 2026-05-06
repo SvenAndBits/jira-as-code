@@ -28,6 +28,22 @@ const AcliIssueJiraSchema = z
     })
     .passthrough();
 
+const AcliEditResultSchema = z
+    .object({
+        status: z.string(),
+        message: z.string().optional(),
+        id: z.string(),
+    })
+    .passthrough();
+
+const AcliEditResponseSchema = z
+    .object({
+        results: z.array(AcliEditResultSchema),
+        totalCount: z.number(),
+        successCount: z.number(),
+    })
+    .passthrough();
+
 const AcliIssueResponseSchema = AcliIssueJiraSchema.transform(
     (raw): IssueData => ({
         key: raw.key,
@@ -52,4 +68,8 @@ export function transformAcliLinks(
     });
 }
 
-export { AcliLinkResponseSchema, AcliIssueResponseSchema };
+export {
+    AcliLinkResponseSchema,
+    AcliIssueResponseSchema,
+    AcliEditResponseSchema,
+};

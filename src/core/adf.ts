@@ -6,12 +6,16 @@ import {
 const extendedParser = new ExtendedAdfMarkdownParser();
 
 /**
- * In ADF, the `code` mark is exclusive and cannot coexist with other marks.
- * Jira rejects documents where a text node has `code` combined with `strong`,
- * `em`, etc.  This function walks the ADF tree and strips all other marks from
- * any text node that carries a `code` mark.
+ * Sanitize ADF nodes for Jira compatibility:
+ *
+ *   1. The `code` mark is exclusive — Jira rejects a text node that carries
+ *      `code` together with `strong`, `em`, etc. Strip the other marks.
+ *   2. `tableCell` and `tableHeader` must contain at least one block-level
+ *      child. The markdown parser emits empty cells (`content: []`) for empty
+ *      table cells, which Jira rejects with INVALID_INPUT. Replace empty
+ *      content with a single empty paragraph.
  */
-function sanitizeExclusiveMarks(
+function sanitizeForJira(
     node: Record<string, unknown>,
 ): Record<string, unknown> {
     if (!node || typeof node !== 'object') return node;
@@ -26,9 +30,17 @@ function sanitizeExclusiveMarks(
         }
     }
 
+    if (
+        (cleaned.type === 'tableCell' || cleaned.type === 'tableHeader') &&
+        Array.isArray(cleaned.content) &&
+        cleaned.content.length === 0
+    ) {
+        cleaned.content = [{ type: 'paragraph', content: [] }];
+    }
+
     if (Array.isArray(cleaned.content)) {
         cleaned.content = (cleaned.content as Record<string, unknown>[]).map(
-            (child) => sanitizeExclusiveMarks(child),
+            (child) => sanitizeForJira(child),
         );
     }
 
@@ -50,7 +62,7 @@ export function markdownToAdf(markdown: string): Record<string, unknown> {
             const parsed = JSON.parse(
                 JSON.stringify(extended),
             ) as Record<string, unknown>;
-            return sanitizeExclusiveMarks(parsed);
+            return sanitizeForJira(parsed);
         }
         return { type: 'doc', version: 1, content: [] };
     } catch (_e) {

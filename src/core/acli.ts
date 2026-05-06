@@ -2,6 +2,7 @@ import type { AcliResult, AcliRunner, IssueData, LinkInfo } from '../types.ts';
 import {
     AcliLinkResponseSchema,
     AcliIssueResponseSchema,
+    AcliEditResponseSchema,
     transformAcliLinks,
 } from './schemas.ts';
 
@@ -85,7 +86,12 @@ export async function createIssue(
     description: Record<string, unknown>,
     runner: AcliRunner = defaultRunner,
 ): Promise<string> {
-    const payload = { projectKey: project, type, summary, description };
+    const payload = {
+        projectKey: project,
+        type,
+        summary,
+        description,
+    };
     const tempFile = await Deno.makeTempFile({ suffix: '.json' });
 
     try {
@@ -142,12 +148,22 @@ export async function editIssue(
             '--from-json',
             tempFile,
             '--yes',
+            '--json',
         ];
 
         const result = await runner.runAcli(args);
 
         if (result.code !== 0) {
             throw new Error(result.stderr);
+        }
+
+        const parsed = AcliEditResponseSchema.parse(JSON.parse(result.stdout));
+        const failures = parsed.results.filter((r) => r.status !== 'SUCCESS');
+        if (failures.length > 0) {
+            const detail = failures
+                .map((f) => `${f.id}: ${f.message ?? f.status}`)
+                .join('; ');
+            throw new Error(`Failed to edit issue(s): ${detail}`);
         }
     } finally {
         try {
