@@ -247,6 +247,16 @@ export async function syncAction(
 
         const adf = markdownToAdf(body);
         const title = (frontMatter.title as string) || 'Untitled';
+        const fmAttrs =
+            frontMatter.additionalAttributes &&
+            typeof frontMatter.additionalAttributes === 'object' &&
+            !Array.isArray(frontMatter.additionalAttributes)
+                ? (frontMatter.additionalAttributes as Record<string, unknown>)
+                : {};
+        const additionalAttributes = {
+            ...(config.additionalAttributes ?? {}),
+            ...fmAttrs,
+        };
         const issueKey = await runTask('Create issue', async () => {
             return await createIssue(
                 config.project,
@@ -254,6 +264,7 @@ export async function syncAction(
                 title,
                 adf,
                 effectiveRunner,
+                additionalAttributes,
             );
         });
 

@@ -85,13 +85,17 @@ export async function createIssue(
     summary: string,
     description: Record<string, unknown>,
     runner: AcliRunner = defaultRunner,
+    additionalAttributes?: Record<string, unknown>,
 ): Promise<string> {
-    const payload = {
+    const payload: Record<string, unknown> = {
         projectKey: project,
         type,
         summary,
         description,
     };
+    if (additionalAttributes && Object.keys(additionalAttributes).length > 0) {
+        payload.additionalAttributes = additionalAttributes;
+    }
     const tempFile = await Deno.makeTempFile({ suffix: '.json' });
 
     try {
