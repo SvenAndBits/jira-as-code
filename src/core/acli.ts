@@ -46,14 +46,34 @@ function isContentLimitError(raw: string): boolean {
     return raw.includes('CONTENT_LIMIT_EXCEEDED');
 }
 
+function adfTextLength(node: unknown): number {
+    if (Array.isArray(node)) {
+        return node.reduce((sum, child) => sum + adfTextLength(child), 0);
+    }
+    if (typeof node !== 'object' || node === null) {
+        return 0;
+    }
+    const record = node as Record<string, unknown>;
+    const own = typeof record.text === 'string' ? record.text.length : 0;
+    return own + adfTextLength(record.content);
+}
+
 function contentLimitError(
     raw: string,
     description?: Record<string, unknown>,
 ): Error {
-    const size = description ? JSON.stringify(description).length : undefined;
-    const sizeInfo = size
-        ? `The converted ADF description is ${size} characters (serialized); `
-        : '';
+    let sizeInfo = '';
+    if (description) {
+        const textLength = adfTextLength(description);
+        const serializedLength = JSON.stringify(description).length;
+        const overage = textLength - JIRA_TEXT_FIELD_LIMIT;
+        sizeInfo =
+            `The description text is ${textLength} characters ` +
+            `(${serializedLength} serialized as ADF JSON)` +
+            (overage > 0
+                ? ` — at least ${overage} characters over the limit. `
+                : '. ');
+    }
     return new Error(
         `Jira rejected the description as too large (CONTENT_LIMIT_EXCEEDED). ` +
             `${sizeInfo}Jira Cloud limits text fields to ${JIRA_TEXT_FIELD_LIMIT} characters ` +
