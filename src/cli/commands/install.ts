@@ -67,6 +67,42 @@ async function updateShellRc(rcPath: string): Promise<void> {
   }
 }
 
+// Deno.execPath() is the jac binary when compiled, but the deno
+// executable under `deno run` — in that case compile on the fly so we
+// never install deno itself as "jac".
+async function resolveSourceBinary(): Promise<string> {
+  const execPath = Deno.execPath();
+  const execName = execPath.split("/").pop() ?? "";
+
+  if (execName !== "deno") {
+    return execPath;
+  }
+
+  const mainModule = new URL(Deno.mainModule);
+  if (mainModule.protocol !== "file:") {
+    throw new Error(
+      "Cannot determine source location for compilation. " +
+        "Run 'deno task bundle' and install from the compiled binary.",
+    );
+  }
+
+  console.log("Running from source — compiling jac binary...");
+  const tempDir = await Deno.makeTempDir({ prefix: "jac-install-" });
+  const outPath = `${tempDir}/jac`;
+
+  const command = new Deno.Command(execPath, {
+    args: ["compile", "-A", "--output", outPath, mainModule.pathname],
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  const { code } = await command.output();
+  if (code !== 0) {
+    throw new Error(`deno compile failed with exit code ${code}`);
+  }
+
+  return outPath;
+}
+
 async function setupFishShell(home: string): Promise<void> {
   const fishConfDir = `${home}/.config/fish/conf.d`;
   const fishConfPath = `${fishConfDir}/jac.fish`;
@@ -84,7 +120,7 @@ export const installCommand = new Command()
       throw new Error("HOME environment variable not set");
     }
 
-    const execPath = Deno.execPath();
+    const sourceBinary = await resolveSourceBinary();
     const binDir = `${home}/.local/bin`;
     const shareDir = `${home}/.local/share/jac`;
 
@@ -92,7 +128,7 @@ export const installCommand = new Command()
     await Deno.mkdir(shareDir, { recursive: true });
 
     const targetPath = `${binDir}/jac`;
-    await Deno.copyFile(execPath, targetPath);
+    await Deno.copyFile(sourceBinary, targetPath);
     await Deno.chmod(targetPath, 0o755);
 
     const envScriptPath = `${shareDir}/env`;

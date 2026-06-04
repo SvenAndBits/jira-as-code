@@ -5,6 +5,7 @@ const AcliLinkItemSchema = z
     .object({
         id: z.string(),
         outwardIssueKey: z.string().nullable(),
+        inwardIssueKey: z.string().nullable().optional(),
         typeName: z.string(),
     })
     .passthrough();
@@ -58,7 +59,7 @@ export function transformAcliLinks(
 ): LinkInfo[] {
     const links = response.issueLinks ?? [];
     return links.map((link: z.infer<typeof AcliLinkItemSchema>) => {
-        const inwardIssueKey = (link as any).inwardIssueKey;
+        const inwardIssueKey = link.inwardIssueKey;
         return {
             id: link.id,
             outKey: link.outwardIssueKey ?? issueKey,

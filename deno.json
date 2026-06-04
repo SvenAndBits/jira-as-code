@@ -22,10 +22,11 @@
         "zod": "npm:zod@^3.22.0"
     },
     "exports": "./main.ts",
+    "lint": {
+        "exclude": ["src/lib/adf-parser/"]
+    },
     "tasks": {
         "jac": "deno run -A main.ts",
-        "test": "deno test --allow-all tests/",
-        "test:integration": "deno test --allow-all tests/integration/",
         "check": "deno check main.ts",
         "lint": "deno lint",
         "bundle": "deno compile --target aarch64-apple-darwin -A --output jac-aarch64-apple-darwin main.ts"

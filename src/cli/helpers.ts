@@ -15,7 +15,7 @@ function logTaskFail(name: string, error: unknown): void {
 
 export async function runTask<T>(
     name: string,
-    fn: () => Promise<T>,
+    fn: () => T | Promise<T>,
 ): Promise<T> {
     logTaskStart(name);
     try {

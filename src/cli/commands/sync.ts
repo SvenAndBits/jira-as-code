@@ -40,7 +40,7 @@ async function executePush(
     const summary =
         typeof frontMatter.title === 'string' ? frontMatter.title : undefined;
 
-    const adf = await runTask('Convert markdown to ADF', async () => {
+    const adf = await runTask('Convert markdown to ADF', () => {
         return markdownToAdf(body);
     });
 
@@ -52,7 +52,7 @@ async function executePush(
         return await listLinks(key, runner);
     });
 
-    const { toAdd, toRemove } = await runTask('Diff links', async () => {
+    const { toAdd, toRemove } = await runTask('Diff links', () => {
         const localLinks = frontMatterToLinks(frontMatter, key);
         return diffLinks(localLinks, remoteLinks);
     });
