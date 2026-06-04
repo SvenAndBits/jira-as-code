@@ -38,6 +38,23 @@ function sanitizeForJira(
         cleaned.content = [{ type: 'paragraph', content: [] }];
     }
 
+    // ADF: listItem may only contain paragraph / orderedList / bulletList /
+    // codeBlock / mediaSingle. Markdown allows blockquote inside a list item,
+    // which Jira rejects with INVALID_INPUT. Unwrap such blockquotes, lifting
+    // their children into the listItem.
+    if (cleaned.type === 'listItem' && Array.isArray(cleaned.content)) {
+        const children = cleaned.content as Record<string, unknown>[];
+        const lifted: Record<string, unknown>[] = [];
+        for (const child of children) {
+            if (child?.type === 'blockquote' && Array.isArray(child.content)) {
+                lifted.push(...(child.content as Record<string, unknown>[]));
+            } else {
+                lifted.push(child);
+            }
+        }
+        cleaned.content = lifted;
+    }
+
     if (Array.isArray(cleaned.content)) {
         cleaned.content = (cleaned.content as Record<string, unknown>[]).map(
             (child) => sanitizeForJira(child),
