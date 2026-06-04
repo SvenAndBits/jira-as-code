@@ -40,7 +40,10 @@ const defaultRunner: AcliRunner = new RealAcliRunner();
 
 // Default of jira.text.field.character.limit in Jira Cloud, see
 // https://community.atlassian.com/forums/Jira-questions/ADF-Content-Size-Limit-CONTENT-LIMIT-EXCEEDED-Error-for-API/qaq-p/1927321
-const JIRA_TEXT_FIELD_LIMIT = 32767;
+// Verified empirically: the limit applies to the formatted text (prose plus
+// markup, ≈ the markdown body length) — NOT to the serialized ADF JSON,
+// which Jira accepts at 2x the limit when the text itself fits.
+export const JIRA_TEXT_FIELD_LIMIT = 32767;
 
 function isContentLimitError(raw: string): boolean {
     return raw.includes('CONTENT_LIMIT_EXCEEDED');
@@ -65,24 +68,12 @@ function contentLimitError(
     let sizeInfo = '';
     if (description) {
         const textLength = adfTextLength(description);
-        const serializedLength = JSON.stringify(description).length;
-        const overage = serializedLength - JIRA_TEXT_FIELD_LIMIT;
-        // Jira enforces the limit on the serialized ADF JSON (verified
-        // empirically: prose under 32767 chars still gets rejected), so the
-        // overage is translated back into prose chars via the expansion ratio.
-        const ratio = textLength > 0 ? serializedLength / textLength : 1;
-        const trimEstimate = Math.ceil(overage / ratio);
-        sizeInfo =
-            `The serialized ADF description is ${serializedLength} characters ` +
-            `(${textLength} characters of text, ${ratio.toFixed(1)}x JSON overhead)` +
-            (overage > 0
-                ? ` — ${overage} over the limit; trim roughly ${trimEstimate} characters of text. `
-                : '. ');
+        sizeInfo = `The description contains ${textLength} characters of text, and formatting markup counts toward the limit. `;
     }
     return new Error(
         `Jira rejected the description as too large (CONTENT_LIMIT_EXCEEDED). ` +
-            `${sizeInfo}Jira Cloud limits fields to ${JIRA_TEXT_FIELD_LIMIT} characters ` +
-            `of serialized content (jira.text.field.character.limit). ` +
+            `${sizeInfo}Jira Cloud limits text fields to ${JIRA_TEXT_FIELD_LIMIT} characters ` +
+            `of formatted text (jira.text.field.character.limit). ` +
             `Shorten the story body or split it into separate linked stories.\n` +
             `Original error: ${raw}`,
     );

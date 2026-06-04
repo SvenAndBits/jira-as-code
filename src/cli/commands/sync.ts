@@ -4,6 +4,7 @@ import { parseMarkdown, serializeMarkdown } from '../../core/markdown.ts';
 import { markdownToAdf, adfToMarkdown } from '../../core/adf.ts';
 import { findConfig, loadConfig } from '../../core/config.ts';
 import {
+    JIRA_TEXT_FIELD_LIMIT,
     checkAuthStatus,
     checkAcliAvailable,
     createIssue,
@@ -233,6 +234,22 @@ export async function syncAction(
                 `Resolved ${resolved.length} temporary reference(s).`,
             );
         }
+    }
+
+    // Phase 1.6: Fail fast when the body cannot fit Jira's text field limit.
+    // The markdown body length closely tracks what Jira measures (formatted
+    // text incl. markup), but undershoots slightly: a 32654-char body was
+    // rejected. The margin absorbs that markup-accounting difference.
+    const effectiveLimit = JIRA_TEXT_FIELD_LIMIT - 1024;
+    if (direction === 'push' && body.length > effectiveLimit) {
+        throw new Error(
+            `Story body is ${body.length} characters; Jira limits ` +
+                `descriptions to ${JIRA_TEXT_FIELD_LIMIT} characters of ` +
+                `formatted text, which markdown bodies above ` +
+                `${effectiveLimit} characters are likely to exceed. ` +
+                `Trim at least ${body.length - effectiveLimit} characters ` +
+                `or split the story.`,
+        );
     }
 
     // Phase 2: Create if no key exists
