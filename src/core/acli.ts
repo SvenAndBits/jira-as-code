@@ -66,18 +66,23 @@ function contentLimitError(
     if (description) {
         const textLength = adfTextLength(description);
         const serializedLength = JSON.stringify(description).length;
-        const overage = textLength - JIRA_TEXT_FIELD_LIMIT;
+        const overage = serializedLength - JIRA_TEXT_FIELD_LIMIT;
+        // Jira enforces the limit on the serialized ADF JSON (verified
+        // empirically: prose under 32767 chars still gets rejected), so the
+        // overage is translated back into prose chars via the expansion ratio.
+        const ratio = textLength > 0 ? serializedLength / textLength : 1;
+        const trimEstimate = Math.ceil(overage / ratio);
         sizeInfo =
-            `The description text is ${textLength} characters ` +
-            `(${serializedLength} serialized as ADF JSON)` +
+            `The serialized ADF description is ${serializedLength} characters ` +
+            `(${textLength} characters of text, ${ratio.toFixed(1)}x JSON overhead)` +
             (overage > 0
-                ? ` — at least ${overage} characters over the limit. `
+                ? ` — ${overage} over the limit; trim roughly ${trimEstimate} characters of text. `
                 : '. ');
     }
     return new Error(
         `Jira rejected the description as too large (CONTENT_LIMIT_EXCEEDED). ` +
-            `${sizeInfo}Jira Cloud limits text fields to ${JIRA_TEXT_FIELD_LIMIT} characters ` +
-            `(jira.text.field.character.limit). ` +
+            `${sizeInfo}Jira Cloud limits fields to ${JIRA_TEXT_FIELD_LIMIT} characters ` +
+            `of serialized content (jira.text.field.character.limit). ` +
             `Shorten the story body or split it into separate linked stories.\n` +
             `Original error: ${raw}`,
     );
