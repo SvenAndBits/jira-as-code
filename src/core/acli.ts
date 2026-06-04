@@ -38,6 +38,31 @@ export class RealAcliRunner implements AcliRunner {
 
 const defaultRunner: AcliRunner = new RealAcliRunner();
 
+// Default of jira.text.field.character.limit in Jira Cloud, see
+// https://community.atlassian.com/forums/Jira-questions/ADF-Content-Size-Limit-CONTENT-LIMIT-EXCEEDED-Error-for-API/qaq-p/1927321
+const JIRA_TEXT_FIELD_LIMIT = 32767;
+
+function isContentLimitError(raw: string): boolean {
+    return raw.includes('CONTENT_LIMIT_EXCEEDED');
+}
+
+function contentLimitError(
+    raw: string,
+    description?: Record<string, unknown>,
+): Error {
+    const size = description ? JSON.stringify(description).length : undefined;
+    const sizeInfo = size
+        ? `The converted ADF description is ${size} characters (serialized); `
+        : '';
+    return new Error(
+        `Jira rejected the description as too large (CONTENT_LIMIT_EXCEEDED). ` +
+            `${sizeInfo}Jira Cloud limits text fields to ${JIRA_TEXT_FIELD_LIMIT} characters ` +
+            `(jira.text.field.character.limit). ` +
+            `Shorten the story body or split it into separate linked stories.\n` +
+            `Original error: ${raw}`,
+    );
+}
+
 export async function checkAcliAvailable(
     runner: AcliRunner = defaultRunner,
 ): Promise<boolean> {
@@ -106,6 +131,9 @@ export async function createIssue(
         const result = await runner.runAcli(args);
 
         if (result.code !== 0) {
+            if (isContentLimitError(result.stderr + result.stdout)) {
+                throw contentLimitError(result.stderr, description);
+            }
             throw new Error(result.stderr);
         }
 
@@ -158,6 +186,9 @@ export async function editIssue(
         const result = await runner.runAcli(args);
 
         if (result.code !== 0) {
+            if (isContentLimitError(result.stderr + result.stdout)) {
+                throw contentLimitError(result.stderr, description);
+            }
             throw new Error(result.stderr);
         }
 
@@ -167,6 +198,9 @@ export async function editIssue(
             const detail = failures
                 .map((f) => `${f.id}: ${f.message ?? f.status}`)
                 .join('; ');
+            if (isContentLimitError(detail)) {
+                throw contentLimitError(detail, description);
+            }
             throw new Error(`Failed to edit issue(s): ${detail}`);
         }
     } finally {
