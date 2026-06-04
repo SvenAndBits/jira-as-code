@@ -3,6 +3,7 @@ import { Confirm } from "@cliffy/prompt";
 import {
   syncCommand,
   diffCommand,
+  convertCommand,
   installCommand,
   uninstallCommand,
 } from "./commands/mod.ts";
@@ -19,6 +20,7 @@ export function createMainCommand() {
     .globalOption("--yes", "Skip all confirmation prompts", { default: false })
     .command("sync", syncCommand)
     .command("diff", diffCommand)
+    .command("convert", convertCommand)
     .command("install", installCommand)
     .command("uninstall", uninstallCommand);
 }

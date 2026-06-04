@@ -72,6 +72,17 @@ jac sync <file>          # push local changes to Jira (default)
 jac sync --pull <file>   # pull remote state into the local file
 jac diff <file>          # show local vs. remote (difftastic)
 jac sync --yes <file>    # skip confirmation prompts
+jac convert <file>       # markdown <-> ADF, direction auto-detected
+```
+
+### Convert
+
+`jac convert` translates between markdown and ADF without touching Jira — useful for debugging conversions or piping into other tools. The direction is detected from the input: an ADF document (`{"type": "doc", ...}`) becomes markdown, anything else is treated as markdown (frontmatter is stripped) and becomes pretty-printed ADF JSON. Use `-` for stdin and `-o -`/no flag for stdout.
+
+```sh
+jac convert story.md | jq '.content | length'
+jac convert story.md -o story.adf.json
+echo "# Hello **world**" | jac convert -
 ```
 
 ### Temporary references
