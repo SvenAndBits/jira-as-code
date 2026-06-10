@@ -19,10 +19,24 @@
 
         version = (lib.importJSON ./deno.json).version;
 
+        # Deno's DENO_DIR cache is not byte-reproducible across platforms — its
+        # SQLite analysis caches embed platform/path data — so the
+        # jac-deno-deps fixed-output derivation needs one hash per system.
+        # Regenerate the entry for your system whenever deno.lock changes —
+        # see CONTRIBUTING.md "Updating the Nix flake".
+        denoDepsHashes = {
+          aarch64-darwin = "sha256-UWfaB+7eETb3znL67camOBhW7dTpQNvG+VfQ8a/OHMM=";
+          x86_64-linux = "sha256-8oS9qDzry1Hf94Fl2KXRv8sfyCwAO4wS6vaqAsEAfAs=";
+        };
+        denoDepsHash =
+          denoDepsHashes.${system} or (throw ''
+            jac flake: no jac-deno-deps hash for '${system}'. Set outputHash to
+            all A's, run `nix build .#jac`, and add the printed hash to
+            denoDepsHashes in flake.nix (see CONTRIBUTING.md).'');
+
         # Stage 1 — fetch all Deno deps (JSR + npm) into DENO_DIR.
         # Network is only permitted in a fixed-output derivation, so the
-        # populated cache is pinned by depsHash. Regenerate depsHash whenever
-        # deno.lock changes — see CONTRIBUTING.md "Updating the Nix flake".
+        # populated cache is pinned by denoDepsHash.
         denoDeps = pkgs.stdenvNoCC.mkDerivation {
           pname = "jac-deno-deps";
           inherit version;
@@ -35,7 +49,7 @@
           '';
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-UWfaB+7eETb3znL67camOBhW7dTpQNvG+VfQ8a/OHMM=";
+          outputHash = denoDepsHash;
         };
 
         # Stage 2 — compile the standalone binary offline from the cached deps.
