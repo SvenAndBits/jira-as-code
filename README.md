@@ -12,13 +12,35 @@ Built on [Deno](https://deno.land) and the [Atlassian CLI (`acli`)](https://deve
 
 ## Install
 
+### With Nix / devbox (recommended)
+
+The flake builds `jac` and pulls `acli` and `difftastic` from nixpkgs, so the whole toolchain is reproducible. `acli` is unfree — allow it once (`nix.settings.allowed-unfree` or `NIXPKGS_ALLOW_UNFREE=1`).
+
+```sh
+nix run github:SvenAndBits/jira-as-code -- --help   # run directly
+nix profile install github:SvenAndBits/jira-as-code  # install jac
+nix develop github:SvenAndBits/jira-as-code          # shell with jac + acli + difft
+```
+
+In a project that uses jac, add the flake to your `devbox.json` so jac, acli, and difftastic are all on PATH:
+
+```json
+{
+  "packages": ["github:SvenAndBits/jira-as-code", "acli", "difftastic"]
+}
+```
+
+Maintainers: see [CONTRIBUTING.md](CONTRIBUTING.md) for the flake dependency-update procedure.
+
+### Without Nix
+
 From a checkout:
 
 ```sh
 ./jac install
 ```
 
-This compiles a standalone binary, places it at `~/.local/bin/jac`, and adds PATH setup for bash, zsh, and fish. Remove everything with `jac uninstall`.
+This compiles a standalone binary, places it at `~/.local/bin/jac`, and adds PATH setup for bash, zsh, and fish. Remove everything with `jac uninstall`. You'll need `acli` and `difft` on PATH separately.
 
 ## Setup
 

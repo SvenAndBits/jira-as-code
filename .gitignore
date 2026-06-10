@@ -4,3 +4,5 @@ jac-aarch64-apple-darwin
 jac-*-apple-darwin
 jac-*-linux-gnu
 .env.secrets
+result
+.direnv/
