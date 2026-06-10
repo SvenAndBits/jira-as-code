@@ -6,9 +6,18 @@ The flake builds `jac` in two stages (see `flake.nix`):
 
 1. **`jac-deno-deps`** — a *fixed-output derivation* that runs `deno cache` to
    download every JSR + npm dependency into `DENO_DIR`. Network access is only
-   allowed inside an FOD, so its contents are pinned by `outputHash`.
+   allowed inside an FOD, so its contents are pinned by a hash.
 2. **`jac`** — an offline derivation that runs `deno compile --cached-only`
    against that cache to produce the standalone binary.
+
+`deno cache` also writes rebuildable caches into `DENO_DIR` — SQLite
+analysis/code DBs (plus `-wal`/`-shm` sidecars) and a `gen/` transpile cache.
+The DBs embed timestamps and OS-dependent page layout, so leaving them in the
+FOD would make `outputHash` vary run-to-run and across platforms. The
+buildPhase therefore keeps **only** the fetched module sources (`remote/` +
+`npm/`) and deletes everything else. Those sources are pure JS and identical
+everywhere, so a **single** `outputHash` works on all systems; stage 2's
+offline `deno compile` regenerates the caches from them on demand.
 
 Because stage 1 is hash-pinned, **any change to the dependency set must be
 followed by regenerating `outputHash`.** This happens whenever you edit the

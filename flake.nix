@@ -21,8 +21,9 @@
 
         # Stage 1 — fetch all Deno deps (JSR + npm) into DENO_DIR.
         # Network is only permitted in a fixed-output derivation, so the
-        # populated cache is pinned by depsHash. Regenerate depsHash whenever
-        # deno.lock changes — see CONTRIBUTING.md "Updating the Nix flake".
+        # populated cache is pinned by outputHash. Regenerate outputHash
+        # whenever deno.lock changes — see CONTRIBUTING.md "Updating the
+        # Nix flake".
         denoDeps = pkgs.stdenvNoCC.mkDerivation {
           pname = "jac-deno-deps";
           inherit version;
@@ -32,10 +33,21 @@
           buildPhase = ''
             export DENO_DIR="$out"
             deno cache --lock=deno.lock main.ts
+
+            # Keep only the fetched module sources (remote/ = JSR+https,
+            # npm/ = npm packages). Everything else deno writes into DENO_DIR
+            # is a rebuildable cache that breaks reproducibility: the SQLite
+            # analysis/code DBs (+ their -wal/-shm sidecars) embed timestamps
+            # and OS-dependent page layout, and gen/ holds transpiled output.
+            # Stage 2's offline `deno compile` regenerates all of them from the
+            # sources, so dropping them yields a byte-identical FOD everywhere.
+            find "$out" -mindepth 1 -maxdepth 1 \
+              ! -name remote ! -name npm -exec rm -rf {} +
           '';
           outputHashMode = "recursive";
           outputHashAlgo = "sha256";
-          outputHash = "sha256-UWfaB+7eETb3znL67camOBhW7dTpQNvG+VfQ8a/OHMM=";
+          # Reproducible across platforms — only pure-JS sources remain.
+          outputHash = "sha256-bLExWI6weZfXcx6zT4l4vqUixvfXW+aXY3ISK0M3RV4=";
         };
 
         # Stage 2 — compile the standalone binary offline from the cached deps.
